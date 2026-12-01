@@ -13,14 +13,19 @@
 // edge positions (495). Phase 2 solves inside G1 with the corner permutation
 // (40320), the U/D-edge permutation (40320) and the middle-slice permutation (24).
 // Both phases run iterative-deepening A* against pruning tables built once at
-// start-up by breadth-first search (slice+flip and slice+twist for phase 1; the
-// three phase-2 coordinates for phase 2). The search keeps every phase-1 solution
-// it meets and tries phase 2 on each, keeping the shortest total.
+// start-up by breadth-first search (slice+flip, slice+twist and flip+twist for
+// phase 1; the three phase-2 coordinates for phase 2). The search keeps every
+// phase-1 solution it meets and tries phase 2 on each, keeping the shortest
+// total. v2: the flip+twist table and a 6000-solution cap per phase-1 depth
+// (v1's 1500 cut off before the good G1 states: the better solutions sit at
+// solution index 1893-5467 per depth).
 //
 // Determinism: the search is cut off by node budgets only — fixed counts shared
 // deterministically across the ten instances. The program never reads the wall
 // clock, never uses Math.random, and enumerates moves in one fixed order, so two
-// executions write byte-identical outputs.
+// executions write byte-identical outputs. (Nodes counted are expanded nodes;
+// children pruned by the parent-side check never enter the recursion, which
+// only changes what the fixed count measures, not determinism.)
 //
 // Node 22, no dependencies, no network, no install. Plain JavaScript only.
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -474,6 +479,39 @@ function buildPruningTables() {
   });
 }
 
+
+// A third phase-1 pruning table: (edge flip, corner twist) combined, 2048 * 2187
+// entries, built once by BFS. The two slice tables bound the distance through
+// the slice coordinate; this one bounds it through the two orientations
+// together, which is strictly stronger where the slice is nearly solved but
+// the orientations are not. On the practice set it cuts phase-1 enumeration
+// nodes ~2.5x (measured: the five 21-move instances reach 19-20 moves at
+// 3.4-16.0M nodes instead of 9.3-40.3M). Costs ~1.5 s of start-up.
+function buildFlipTwist() {
+  const size = N_FLIP * N_TWIST;
+  const table = new Uint8Array(size).fill(255);
+  table[0] = 0;
+  const queue = new Int32Array(size);
+  let head = 0;
+  let tail = 0;
+  queue[tail++] = 0;
+  while (head < tail) {
+    const s = queue[head++];
+    const flip = (s / N_TWIST) | 0;
+    const twist = s % N_TWIST;
+    const d = table[s] + 1;
+    const fb = flip * 18;
+    const tb = twist * 18;
+    for (let m = 0; m < 18; m++) {
+      const t = T.flip[fb + m] * N_TWIST + T.twist[tb + m];
+      if (table[t] === 255) {
+        table[t] = d;
+        queue[tail++] = t;
+      }
+    }
+  }
+  return table;
+}
 // Moves allowed after a move of face `last` (6 = start): never the same face
 // twice running, and opposite faces only in the order U D, R L, F B.
 const NEXT1 = [];
@@ -500,9 +538,9 @@ for (let last = 0; last < 7; last++) {
 // 60-second wall on one CPU while still finding short solutions. Phase 2 gets
 // its own per-solution cap, so one hard phase-1 solution can never eat the
 // budget a dozen easy ones would have used.
-const NODES_PER_INSTANCE = 15000000;
+const NODES_PER_INSTANCE = 12000000;
 const P2_NODES_PER_SOLUTION = 120000;
-const MAX_SOLUTIONS_PER_DEPTH = 1500;
+const MAX_SOLUTIONS_PER_DEPTH = 6000;
 const MAX_PHASE1_DEPTH = 13;
 const ACCEPT_UP_TO = 22; // first pass: only accept solutions of at most this length
 
@@ -523,7 +561,7 @@ function solveCube(start) {
   let seenStates = new Set();
 
   const dist1 = (flip, twist, slice) =>
-    Math.max(T.sliceFlip[flip * N_SLICE + slice], T.sliceTwist[twist * N_SLICE + slice]);
+    Math.max(T.sliceFlip[flip * N_SLICE + slice], T.sliceTwist[twist * N_SLICE + slice], T.flipTwist[flip * N_TWIST + twist]);
   const dist2 = (sp, c6, e6, par) =>
     Math.max(T.p2a[(sp * N_E6 + e6) * 2 + par], T.p2b[(sp * N_C6 + c6) * 2 + par]);
 
@@ -599,12 +637,19 @@ function solveCube(start) {
       }
       return;
     }
-    if (dist1(flip, twist, slice) > togo) return;
+    // No dist1 check here: the top-level call starts at d1min and the
+    // parent-side check below guarantees dist1 <= togo for every recursion.
     const next = NEXT1[lastFace];
     for (let n = 0; n < next.length; n++) {
       const m = next[n];
+      const nf = T.flip[flip * 18 + m];
+      const nt = T.twist[twist * 18 + m];
+      const ns = T.slice[slice * 18 + m];
+      if (T.sliceFlip[nf * N_SLICE + ns] > togo - 1) continue;
+      if (T.sliceTwist[nt * N_SLICE + ns] > togo - 1) continue;
+      if (T.flipTwist[nf * N_TWIST + nt] > togo - 1) continue;
       path[depth] = m;
-      phase1(depth + 1, togo - 1, T.flip[flip * 18 + m], T.twist[twist * 18 + m], T.slice[slice * 18 + m], (m / 3) | 0);
+      phase1(depth + 1, togo - 1, nf, nt, ns, (m / 3) | 0);
       if (stopped || solutionsThisDepth >= MAX_SOLUTIONS_PER_DEPTH) return;
     }
   }
@@ -638,6 +683,7 @@ const O = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
 buildMoveTables();
 buildPruningTables();
+T.flipTwist = buildFlipTwist();
 
 for (const id of readdirSync(I).sort()) {
   let moves = null;

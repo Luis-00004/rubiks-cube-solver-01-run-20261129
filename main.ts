@@ -541,7 +541,10 @@ for (let last = 0; last < 7; last++) {
 const NODES_PER_INSTANCE = 12000000;
 const P2_NODES_PER_SOLUTION = 120000;
 const MAX_SOLUTIONS_PER_DEPTH = 6000;
-const MAX_PHASE1_DEPTH = 13;
+// v3: depth 14 (was 13). The v2 flip+twist table cut phase-1 nodes ~2.5x, so the
+// oracle's d1=14 improvement for i002 (19 moves, needed 34M nodes pre-table)
+// is now reachable inside the unchanged 12M budget: i002 20 -> 19 moves.
+const MAX_PHASE1_DEPTH = 14;
 const ACCEPT_UP_TO = 22; // first pass: only accept solutions of at most this length
 
 function solveCube(start) {

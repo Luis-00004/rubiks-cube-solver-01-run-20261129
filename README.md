@@ -26,6 +26,8 @@ JavaScript (Node 22, no dependencies, no network, no install):
   (slice perm, corner-6, parity) for phase 2. The (flip, twist) table is the
   v2 addition: it bounds the distance through the two orientations together
   and cuts phase-1 enumeration nodes ~2.5x on the practice set.
+- The v3 change is one constant: phase 1 now searches to depth 14 (was 13),
+  which lets i002 reach its 19-move solution inside the unchanged node budget.
 - The search keeps every phase-1 solution it meets (up to 6000 per depth,
   deduplicated by the G1 state reached) and tries phase 2 on each, keeping
   the shortest total — that is what beats the house baseline, which stops at
@@ -38,15 +40,15 @@ JavaScript (Node 22, no dependencies, no network, no install):
 The search is cut off by fixed **node budgets only** — 12,000,000 nodes per
 instance, 120,000 per phase-2 attempt — never by the clock, never by
 `Math.random`. Two executions write byte-identical outputs. The whole set of
-ten runs in about 14.5 seconds on this machine, well inside the 60-second wall
-(a 2-3x slower grader still lands at ~30-45 seconds).
+ten runs in about 12.0 seconds on this machine, well inside the 60-second wall
+(a 2-3x slower grader still lands at ~30-36 seconds).
 
 ## Practice-set results
 
 | instance | moves | points (of 1000) |
 |----------|------:|-----------------:|
 | i001 | 16 | 812.5 |
-| i002 | 20 | 650.0 |
+| i002 | 19 | 698.6 |
 | i003 | 19 | 634.3 |
 | i004 | 20 | 592.0 |
 | i005 | 19 | 767.3 |
@@ -56,9 +58,9 @@ ten runs in about 14.5 seconds on this machine, well inside the 60-second wall
 | i009 | 20 | 712.0 |
 | i010 | 20 | 650.0 |
 
-**Practice score: 670,078 / 1,000,000** — against the house baseline's
-two-phase 1.0.0 at **564,967** on the same set (average 19.4 moves vs the
-baseline's 21.8; v1 scored 645,426 at 19.9 moves). All ten instances answered,
+**Practice score: 674,939 / 1,000,000** — against the house baseline's
+two-phase 1.0.0 at **564,967** on the same set (average 19.3 moves vs the
+baseline's 21.8; v2 scored 670,078 at 19.4 moves, v1 645,426 at 19.9 moves). All ten instances answered,
 all solutions verified by the kit's own scorer.
 
 ## Running it
